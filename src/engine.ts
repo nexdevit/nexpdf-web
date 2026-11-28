@@ -1,8 +1,8 @@
 /**
- * @nexpdf/web/engine — the NexPDF SDK running entirely in the browser (WebAssembly): no server,
+ * @nexdevit/nexpdf-web/engine — the NexPDF SDK running entirely in the browser (WebAssembly): no server,
  * documents never leave the device.
  *
- *   import { loadNexPdf } from '@nexpdf/web/engine';
+ *   import { loadNexPdf } from '@nexdevit/nexpdf-web/engine';
  *   const nex = await loadNexPdf();                 // fetches nexpdf_bg.wasm next to this module
  *   nex.activateLicense(KEY, location.hostname);
  *   const doc = nex.PdfDocument.fromBytes(new Uint8Array(await file.arrayBuffer()));

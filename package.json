@@ -1,5 +1,5 @@
 {
-  "name": "@nexpdf/web",
+  "name": "@nexdevit/nexpdf-web",
   "version": "0.1.0",
   "description": "NexPDF Web SDK — in-browser WebAssembly engine plus viewer components for Vanilla JS, React, Next.js, Vue, Nuxt, Angular, Svelte & SvelteKit",
   "type": "module",

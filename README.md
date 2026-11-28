@@ -1,15 +1,16 @@
-# @nexpdf/web
+# @nexdevit/nexpdf-web
 
 > This repository holds the open-source (MIT) bindings and viewer components of **NexPDF**, a commercial PDF SDK.
 > The NexPDF engine it calls is proprietary and distributed separately as binaries; viewing works
-> without a key, and every other feature needs a NexPDF license key. Synced from the NexPDF source
-> tree at commit `f43c339`.
+> without a key, and every other feature needs a NexPDF license key. The engine for each release is
+> attached to this repository's [Releases](../../releases). Synced from the NexPDF source tree at
+> commit `1fafee2`.
 
 
-NexPDF for the browser, in two parts. `@nexpdf/web/engine` is the whole SDK compiled to WebAssembly (`crates/nexpdf-wasm`): it opens, renders, edits, signs and converts documents in the page, with no server, and documents never leave the device. `@nexpdf/web` and its framework components (React / Next.js, Vue / Nuxt, Angular, Svelte / SvelteKit) embed the ready-made NexPDF viewer, which runs in an iframe served by the NexPDF WebViewer server and is driven through `postMessage`.
+NexPDF for the browser, in two parts. `@nexdevit/nexpdf-web/engine` is the whole SDK compiled to WebAssembly (`crates/nexpdf-wasm`): it opens, renders, edits, signs and converts documents in the page, with no server, and documents never leave the device. `@nexdevit/nexpdf-web` and its framework components (React / Next.js, Vue / Nuxt, Angular, Svelte / SvelteKit) embed the ready-made NexPDF viewer, which runs in an iframe served by the NexPDF WebViewer server and is driven through `postMessage`.
 
 ```ts
-import { loadNexPdf } from '@nexpdf/web/engine';
+import { loadNexPdf } from '@nexdevit/nexpdf-web/engine';
 
 const nex = await loadNexPdf();                      // fetches wasm/nexpdf_bg.wasm next to the module
 nex.activateLicense(licenseXml, location.hostname);
@@ -31,7 +32,7 @@ The package publishes `src/` and `wasm/`. Serve `nexpdf_bg.wasm` (or the lite fi
 ## Engine (WebAssembly)
 
 ```ts
-import { loadNexPdf } from '@nexpdf/web/engine';
+import { loadNexPdf } from '@nexdevit/nexpdf-web/engine';
 
 const nex = await loadNexPdf();
 const doc = nex.PdfDocument.fromBytes(new Uint8Array(await file.arrayBuffer()));   // PDF, or DOCX / XLSX / PPTX (converted)
@@ -110,7 +111,7 @@ Configuration, documents, commands and events go through `postMessage`, so the s
 ### Vanilla JS / TypeScript
 
 ```ts
-import { createNexPdfViewer } from '@nexpdf/web';
+import { createNexPdfViewer } from '@nexdevit/nexpdf-web';
 
 const viewer = createNexPdfViewer({
   container: '#viewer',
@@ -138,14 +139,14 @@ Every component takes the same props as the viewer options (`serverUrl`, `docume
 
 | Import | Component | Events |
 |---|---|---|
-| `@nexpdf/web/react` (React, Next.js) | `NexPdfViewerComponent` (default export) | `onReady(viewer)`, `onEvent(type, detail)`, `onCustomItemTapped(id)` |
-| `@nexpdf/web/vue` (Vue 3, Nuxt) | `NexPdfViewerVue` (default export) | `@ready`, `@document-loaded`, `@page-changed`, `@custom-item-tapped`, … |
-| `@nexpdf/web/angular` | `NexPdfViewerComponent`, standalone, selector `nexpdf-viewer` | `(ready)`, `(viewerEvent)`, `(customItemTapped)` |
-| `@nexpdf/web/svelte` (Svelte 4/5, SvelteKit) | default export | `on:ready`, `on:event`, and one event per viewer event (`on:pageChanged`, …) |
+| `@nexdevit/nexpdf-web/react` (React, Next.js) | `NexPdfViewerComponent` (default export) | `onReady(viewer)`, `onEvent(type, detail)`, `onCustomItemTapped(id)` |
+| `@nexdevit/nexpdf-web/vue` (Vue 3, Nuxt) | `NexPdfViewerVue` (default export) | `@ready`, `@document-loaded`, `@page-changed`, `@custom-item-tapped`, … |
+| `@nexdevit/nexpdf-web/angular` | `NexPdfViewerComponent`, standalone, selector `nexpdf-viewer` | `(ready)`, `(viewerEvent)`, `(customItemTapped)` |
+| `@nexdevit/nexpdf-web/svelte` (Svelte 4/5, SvelteKit) | default export | `on:ready`, `on:event`, and one event per viewer event (`on:pageChanged`, …) |
 
 ```tsx
 'use client';
-import NexPdfViewer from '@nexpdf/web/react';
+import NexPdfViewer from '@nexdevit/nexpdf-web/react';
 
 export default function Page() {
   return (
@@ -175,7 +176,7 @@ Without a license, only the `viewer` module works (open, render, search, text), 
 - The engine needs a browser with WebAssembly and ES modules. Call `close()` on a document to free its memory.
 - OCR in the browser uses the built-in engine only (`engine: 'builtin'`).
 - The viewer components need a running NexPDF WebViewer server, reachable from the page and allowed to be framed by its origin.
-- `svelte` (>= 4) is an optional peer dependency, needed only for `@nexpdf/web/svelte`.
+- `svelte` (>= 4) is an optional peer dependency, needed only for `@nexdevit/nexpdf-web/svelte`.
 
 ## Tests
 

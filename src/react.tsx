@@ -1,6 +1,6 @@
 'use client';
 /**
- * @nexpdf/web/react — React & Next.js (App Router + Pages Router) component
+ * @nexdevit/nexpdf-web/react — React & Next.js (App Router + Pages Router) component
  */
 import React, { useEffect, useRef } from 'react';
 import { NexPdfViewer, type NexPdfEvents, type NexPdfViewerOptions } from './index';

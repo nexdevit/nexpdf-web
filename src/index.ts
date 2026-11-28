@@ -1,5 +1,5 @@
 /**
- * @nexpdf/web — Universal Web SDK (Vanilla JS / TypeScript)
+ * @nexdevit/nexpdf-web — Universal Web SDK (Vanilla JS / TypeScript)
  * Works in Vanilla JS, React, Next.js, Vue, Nuxt.js, Angular, Svelte & SvelteKit.
  *
  * The viewer runs in an iframe served by the NexPDF WebViewer server. Start the server with

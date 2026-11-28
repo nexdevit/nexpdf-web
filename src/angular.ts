@@ -1,5 +1,5 @@
 /**
- * @nexpdf/web/angular — Angular standalone component
+ * @nexdevit/nexpdf-web/angular — Angular standalone component
  */
 import {
   AfterViewInit,

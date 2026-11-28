@@ -1,6 +1,6 @@
 <script>
   /**
-   * @nexpdf/web/svelte — Svelte 4/5 & SvelteKit component.
+   * @nexdevit/nexpdf-web/svelte — Svelte 4/5 & SvelteKit component.
    * Plain JavaScript so it compiles without a TypeScript preprocessor; types are in svelte.d.ts.
    *
    * Events: on:ready (detail = viewer), on:event (detail = { type, detail }) and one event per

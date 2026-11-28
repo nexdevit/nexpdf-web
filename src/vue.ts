@@ -1,5 +1,5 @@
 /**
- * @nexpdf/web/vue — Vue 3 & Nuxt.js (client-only) component
+ * @nexdevit/nexpdf-web/vue — Vue 3 & Nuxt.js (client-only) component
  */
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue';
 import { NexPdfViewer, type NexPdfEvents, type NexPdfUIConfig, type ViewerMode } from './index';
