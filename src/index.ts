@@ -27,7 +27,11 @@ export interface NexPdfViewerOptions {
   theme?: 'light' | 'dark' | 'system';
   /** Shortcut for config.globalConfig.language. */
   language?: string;
-  /** License key for commercial deployment (activated on the server). */
+  /**
+   * License key sent to the WebViewer server and activated there: a `server` key for app id
+   * `nexpdf-webviewer` (not a `web` key). Ignored by servers that have an API key; prefer setting
+   * NEXPDF_LICENSE on the server.
+   */
   licenseKey?: string;
 }
 

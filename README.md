@@ -4,7 +4,7 @@
 > The NexPDF engine it calls is proprietary and distributed separately as binaries; viewing works
 > without a key, and every other feature needs a NexPDF license key. The engine for each release is
 > attached to this repository's [Releases](../../releases). Synced from the NexPDF source tree at
-> commit `6b89202`.
+> commit `9ac53e8`.
 
 
 NexPDF for the browser, in two parts. `@nexdevit/nexpdf-web/engine` is the whole SDK compiled to WebAssembly (`crates/nexpdf-wasm`): it opens, renders, edits, signs and converts documents in the page, with no server, and documents never leave the device. `@nexdevit/nexpdf-web` and its framework components (React / Next.js, Vue / Nuxt, Angular, Svelte / SvelteKit) embed the ready-made NexPDF viewer, which runs in an iframe served by the NexPDF WebViewer server and is driven through `postMessage`.
@@ -164,10 +164,10 @@ The React component is a client component (`'use client'`). In Nuxt, render the 
 
 ## Licensing
 
-Web keys are issued for platform `web` and bound to the page host name. Wildcards such as `*.acme.com` are allowed. See licensing.
+The two parts of this package take different keys. See licensing.
 
-- **Engine:** `nex.activateLicense(keyOrXml, location.hostname)`. It returns 2 (licensed) or 1 (trial). A call that needs a module the license lacks throws. `nex.licenseStatus().modules` lists the unlocked modules.
-- **Viewer:** the `licenseKey` option is activated on the WebViewer server. The server can also read its key from `NEXPDF_LICENSE`.
+- **Engine (WebAssembly):** the key is issued for platform `web` and bound to the page host name. Wildcards such as `*.acme.com` are allowed. Activate it with `nex.activateLicense(keyOrXml, location.hostname)`. It returns 2 (licensed) or 1 (trial). A call that needs a module the license lacks throws. `nex.licenseStatus().modules` lists the unlocked modules.
+- **Viewer (`NexPdfViewer` and the components):** the engine behind the viewer is the WebViewer server, so its key is issued for platform `server` and app id `nexpdf-webviewer` (or the server's `NEXPDF_APP_ID`). A `web` key is rejected there. Give it to the server with `NEXPDF_LICENSE` (a key, or the path of the license XML). This is the recommended way, because it keeps the key out of the page. The `licenseKey` option sends the key from the browser instead. It works only when the server has no API key configured: in server mode, `POST /api/license` needs the API key, so set `NEXPDF_LICENSE` there.
 
 Without a license, only the `viewer` module works (open, render, search, text), and rendered pages carry the "NexPDF • Unlicensed" watermark.
 
