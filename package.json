@@ -1,0 +1,49 @@
+{
+  "name": "@nexpdf/web",
+  "version": "0.1.0",
+  "description": "NexPDF Web SDK — in-browser WebAssembly engine plus viewer components for Vanilla JS, React, Next.js, Vue, Nuxt, Angular, Svelte & SvelteKit",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.tsx",
+    "./vue": "./src/vue.ts",
+    "./angular": "./src/angular.ts",
+    "./svelte": {
+      "types": "./src/svelte.d.ts",
+      "svelte": "./src/svelte.svelte",
+      "default": "./src/svelte.svelte"
+    },
+    "./engine": "./src/engine.ts"
+  },
+  "keywords": [
+    "pdf",
+    "viewer",
+    "wasm",
+    "rust",
+    "react",
+    "vue",
+    "angular",
+    "svelte",
+    "nextjs",
+    "nuxtjs",
+    "sveltekit"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "build:wasm": "wasm-pack build ../../crates/nexpdf-wasm --release --target web --out-dir ../../sdks/web/wasm --out-name nexpdf --no-pack",
+    "build:wasm:lite": "wasm-pack build ../../crates/nexpdf-wasm --release --target web --out-dir ../../target/wasm-lite --out-name nexpdf --no-pack -- --no-default-features && cp ../../target/wasm-lite/nexpdf_bg.wasm wasm/nexpdf_lite_bg.wasm"
+  },
+  "files": [
+    "src/",
+    "wasm/"
+  ],
+  "peerDependencies": {
+    "svelte": ">=4"
+  },
+  "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    }
+  }
+}

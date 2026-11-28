@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>NexPDF WASM browser test</title>
+<pre id="out">running…</pre>
+<img id="img" alt="">
+<script type="module">
+  import init, * as nex from '../wasm/nexpdf.js';
+  const out = document.getElementById('out');
+  const log = (...a) => { out.textContent += '\n' + a.join(' '); };
+  try {
+    await init();
+    log('version', nex.version(), JSON.parse(nex.licenseStatus()).state);
+    const key = new URLSearchParams(location.search).get('key');
+    if (key) log('license', nex.activateLicense(await (await fetch(key)).text(), location.hostname));
+    const pdf = new Uint8Array(await (await fetch(new URLSearchParams(location.search).get('pdf') || 'sample.pdf')).arrayBuffer());
+    const doc = nex.WasmDocument.open(pdf);
+    log('pages', doc.pageCount(), 'text:', doc.extractPageText(0).slice(0, 40));
+    const png = doc.renderPagePng(0, 60);
+    document.getElementById('img').src = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+    if (key) {
+      log('measure', doc.addMeasurement(0, JSON.stringify({ kind: 'area', points: [[0, 0], [72, 0], [72, 72], [0, 72]], unit: 'in', per_point: 1 / 72 })));
+      log('reflow bytes', doc.toReflowHtml(JSON.stringify({ images: false })).length);
+      log('docx bytes', doc.toDocx().length);
+      const ocr = JSON.parse(doc.ocr(JSON.stringify({ engine: 'builtin', pages: [0], force: true })));
+      log('ocr words', ocr.words);
+      const signed = doc.signPades('Browser', 'Teste', 'Lisboa');
+      log('signature ok', JSON.parse(nex.verifySignaturesJson(signed))[0].signature_ok);
+    }
+    log('DONE');
+  } catch (e) { log('ERROR', e.message || e); }
+</script>
