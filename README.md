@@ -3,7 +3,7 @@
 > This repository holds the open-source (MIT) bindings and viewer components of **NexPDF**, a commercial PDF SDK.
 > The NexPDF engine it calls is proprietary and distributed separately as binaries; viewing works
 > without a key, and every other feature needs a NexPDF license key. Synced from the NexPDF source
-> tree at commit `75cef4a`.
+> tree at commit `f43c339`.
 
 
 NexPDF for the browser, in two parts. `@nexpdf/web/engine` is the whole SDK compiled to WebAssembly (`crates/nexpdf-wasm`): it opens, renders, edits, signs and converts documents in the page, with no server, and documents never leave the device. `@nexpdf/web` and its framework components (React / Next.js, Vue / Nuxt, Angular, Svelte / SvelteKit) embed the ready-made NexPDF viewer, which runs in an iframe served by the NexPDF WebViewer server and is driven through `postMessage`.
