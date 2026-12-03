@@ -1,7 +1,8 @@
 {
   "name": "@nexdevit/nexpdf-web",
-  "version": "1.0.1",
+  "version": "1.1.1",
   "description": "NexPDF Web SDK — in-browser WebAssembly engine plus viewer components for Vanilla JS, React, Next.js, Vue, Nuxt, Angular, Svelte & SvelteKit",
+  "homepage": "https://nexpdf.dev",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
@@ -14,7 +15,8 @@
       "svelte": "./src/svelte.svelte",
       "default": "./src/svelte.svelte"
     },
-    "./engine": "./src/engine.ts"
+    "./engine": "./src/engine.ts",
+    "./sync": "./src/sync.ts"
   },
   "keywords": [
     "pdf",
@@ -31,8 +33,12 @@
   ],
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
+    "test": "node --experimental-transform-types tests/engine.test.mjs && node --experimental-transform-types --test tests/api.test.mjs tests/signing.test.mjs tests/signing-options.test.mjs tests/viewer-lifecycle.test.mjs",
     "build:wasm": "wasm-pack build ../../crates/nexpdf-wasm --release --target web --out-dir ../../sdks/web/wasm --out-name nexpdf --no-pack",
-    "build:wasm:lite": "wasm-pack build ../../crates/nexpdf-wasm --release --target web --out-dir ../../target/wasm-lite --out-name nexpdf --no-pack -- --no-default-features && cp ../../target/wasm-lite/nexpdf_bg.wasm wasm/nexpdf_lite_bg.wasm"
+    "build:wasm:lite": "wasm-pack build ../../crates/nexpdf-wasm --release --target web --out-dir ../../target/wasm-lite --out-name nexpdf --no-pack -- --no-default-features && cp ../../target/wasm-lite/nexpdf_bg.wasm wasm/nexpdf_lite_bg.wasm",
+    "build:wasm:test": "wasm-pack build ../../crates/nexpdf-wasm --release --target web --out-dir ../../sdks/web/wasm-test --out-name nexpdf --no-pack -- --features test-license",
+    "test:with-test-module": "node --import ./tests/use-test-module.mjs --experimental-transform-types --test --test-isolation=none tests/signing.test.mjs tests/signing-options.test.mjs",
+    "prepack": "node ../nodejs/check-publishable.cjs wasm"
   },
   "files": [
     "src/",

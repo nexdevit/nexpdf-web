@@ -7,7 +7,7 @@
    * viewer event name (on:documentLoaded, on:pageChanged, on:customItemTapped, …).
    */
   import { onDestroy, onMount, createEventDispatcher } from 'svelte';
-  import { NexPdfViewer } from './index';
+  import { NexPdfViewer, applyLiveProps, buildConfig } from './index';
 
   export let serverUrl = 'http://127.0.0.1:7878';
   /** @type {string | File | Uint8Array | undefined} */
@@ -39,6 +39,8 @@
   let appliedConfig = '';
   /** @type {typeof document} */
   let appliedDocument;
+  /** @type {import('./index').LiveViewerProps} */
+  let appliedLive = {};
 
   /** The underlying viewer, for commands (setMode, exportAs, …). */
   export function getViewer() {
@@ -49,6 +51,7 @@
     viewer = new NexPdfViewer({ container: host, serverUrl, document, config, initialMode, theme, language, licenseKey });
     appliedConfig = JSON.stringify(config ?? {});
     appliedDocument = document;
+    appliedLive = { initialMode, theme, language, licenseKey };
     const v = viewer;
     offs = EVENTS.map((type) =>
       v.on(/** @type {any} */ (type), (detail) => {
@@ -56,9 +59,12 @@
         if (type !== 'ready') dispatch(type, detail);
       }),
     );
-    v.ready().then(() => {
-      if (viewer === v) dispatch('ready', v);
-    });
+    v.ready().then(
+      () => {
+        if (viewer === v) dispatch('ready', v);
+      },
+      () => {}, // rejects when destroyed first
+    );
   }
 
   function unmount() {
@@ -68,7 +74,9 @@
     viewer = null;
   }
 
-  onMount(mount);
+  onMount(() => {
+    if (!viewer) mount(); // never a second viewer
+  });
   onDestroy(unmount);
 
   // Apply later prop changes in place (the viewer is recreated only for a new server).
@@ -80,11 +88,24 @@
   }
   $: if (viewer && JSON.stringify(config ?? {}) !== appliedConfig) {
     appliedConfig = JSON.stringify(config ?? {});
-    viewer.setConfig(config ?? {});
+    // the shortcut props are part of the configuration the viewer is given
+    viewer.setConfig(buildConfig({ config, initialMode, theme, language }));
   }
   $: if (viewer && document && document !== appliedDocument) {
     appliedDocument = document;
-    viewer.loadDocument(document);
+    viewer.loadDocument(document).catch((e) => console.error(e));
+  }
+  // theme, language, initialMode and licenseKey: applied to the running viewer.
+  $: if (viewer && (theme !== appliedLive.theme || language !== appliedLive.language || initialMode !== appliedLive.initialMode || licenseKey !== appliedLive.licenseKey)) {
+    const next = { initialMode, theme, language, licenseKey };
+    const prev = appliedLive;
+    appliedLive = {
+      initialMode: next.initialMode ?? prev.initialMode,
+      theme: next.theme ?? prev.theme,
+      language: next.language ?? prev.language,
+      licenseKey: next.licenseKey ?? prev.licenseKey,
+    };
+    applyLiveProps(viewer, prev, next).catch((e) => console.warn('NexPdfViewer: could not apply the new props', e));
   }
 </script>
 

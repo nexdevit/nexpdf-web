@@ -8,7 +8,13 @@
  *   const doc = nex.PdfDocument.fromBytes(new Uint8Array(await file.arrayBuffer()));
  *   const png = doc.render(0, { dpi: 110 });
  *
- * `doc.raw` exposes every function of the C SDK with the same JSON options.
+ * `doc.raw` exposes every function of the C SDK with the same JSON options, and this module
+ * re-exports every function of the WebAssembly module (`WasmDocument`, `templateDocxFill`,
+ * `ocrLoadModel`, …; generated, see api.js) for use once `loadNexPdf()` has resolved.
+ *
+ * Signing levels that need the network (PAdES B-T, B-LT, B-LTA) run here with `fetch`:
+ * `await doc.signOnline(p12, password, { level: 'B-LTA', tsaUrl })`,
+ * `await nex.completeExternalSignatureOnline(prepared, cert, signature, { level, tsaUrl })`.
  *
  * Lighter module: `npm run build:wasm:lite` builds `nexpdf_lite_bg.wasm` without the bundled
  * Liberation fonts (about 4 MB less). Load it with `loadNexPdf(urlOfLiteWasm)` and, before
@@ -16,6 +22,13 @@
  * fonts: `await nex.loadStandardFonts('/fonts/')` fetches the twelve Liberation files from there.
  */
 import init, * as wasm from '../wasm/nexpdf.js';
+import { createSigning } from './signing.js';
+import type { CompleteOnlineOptions, OnlineSigning, SignOnlineOptions } from './signing.js';
+
+export * from './api.js';
+export type * from './signing.js';
+
+const signing: OnlineSigning = createSigning(wasm);
 
 type Rect = [number, number, number, number];
 const json = <T = any>(s: string | undefined | null): T => (s ? JSON.parse(s) : (null as T));
@@ -72,13 +85,40 @@ export class PageView {
   }
 }
 
+/** Thrown when a document cannot be opened; `passwordRequired` / `wrongPassword` mark password problems. */
+export interface OpenError extends Error {
+  passwordRequired: boolean;
+  wrongPassword: boolean;
+}
+
+function openError(e: unknown): OpenError {
+  const err = (e instanceof Error ? e : new Error(String(e))) as OpenError;
+  err.passwordRequired = /password required|incorrect password/.test(err.message);
+  err.wrongPassword = /incorrect password/.test(err.message);
+  return err;
+}
+
+export interface PageLabelRange { start: number; style?: 'decimal' | 'roman' | 'ROMAN' | 'letters' | 'LETTERS' | 'none'; prefix?: string; first?: number }
+
 export class PdfDocument {
   constructor(readonly raw: wasm.WasmDocument) {}
 
-  /** A PDF, or a Word / Excel / PowerPoint file (converted). */
+  /**
+   * A PDF (pass `password` when it is encrypted), or a Word / Excel / PowerPoint file, an EPUB /
+   * FictionBook / XPS book or a CBZ comic (converted). A missing or wrong password throws an
+   * `OpenError` with `passwordRequired` (and `wrongPassword`) set.
+   */
   static fromBytes(bytes: Uint8Array, options: { password?: string } = {}): PdfDocument {
-    return new PdfDocument(wasm.WasmDocument.open(bytes, options.password));
+    try {
+      return new PdfDocument(wasm.WasmDocument.open(bytes, options.password));
+    } catch (e) {
+      throw openError(e);
+    }
   }
+  /** EPUB, FictionBook (.fb2 / .fb2.zip), XPS / OpenXPS or CBZ, converted (module: conversion). */
+  static fromEbook(bytes: Uint8Array): PdfDocument { return new PdfDocument(wasm.WasmDocument.fromEbook(bytes)); }
+  /** Word / Excel / PowerPoint, converted (module: conversion). */
+  static fromOffice(bytes: Uint8Array): PdfDocument { return new PdfDocument(wasm.WasmDocument.fromOffice(bytes)); }
   static async fromFile(file: Blob, options: { password?: string } = {}): Promise<PdfDocument> {
     return PdfDocument.fromBytes(new Uint8Array(await file.arrayBuffer()), options);
   }
@@ -103,8 +143,15 @@ export class PdfDocument {
   markdown(): string { return this.raw.extractMarkdown(); }
   search(query: string) { return json(this.raw.searchJson(query)); }
   metadata() { return json(this.raw.metadataJson()); }
+  security() { return json(this.raw.securityJson()); }
+  /** `{ labels: ['i', 'ii', '1'], ranges: [{ start, style, prefix, first }] }`. */
+  pageLabels(): { labels: string[]; ranges: PageLabelRange[] } { return json(this.raw.pageLabelsJson()); }
+  /** `[]` removes the labels (module: editor). */
+  setPageLabels(ranges: PageLabelRange[]): number { return this.raw.setPageLabelsJson(str(ranges)); }
 
   toBytes(): Uint8Array { return this.raw.saveBytes(); }
+  /** Linearized ("Fast Web View") PDF bytes: the first page shows before the download ends. */
+  toLinearizedBytes(): Uint8Array { return this.raw.saveLinearized(); }
   /** The document as a Blob, e.g. for `URL.createObjectURL` or a download link. */
   toBlob(): Blob { return new Blob([this.raw.saveBytes() as BlobPart], { type: 'application/pdf' }); }
   /** PNG bytes of a page. */
@@ -143,6 +190,10 @@ export class PdfDocument {
   formFields() { return json(this.raw.formFieldsJson()); }
   fillField(name: string, value: string | number | boolean): number { return this.raw.fillFormField(name, String(value)); }
   flattenForms(): number { return this.raw.flattenForms(); }
+  /** Shows a drawn, typed or scanned signature (RGBA pixels) in a signature field, without signing it digitally. */
+  setSignatureAppearance(name: string, rgba: Uint8Array, width: number, height: number): number {
+    return this.raw.setSignatureAppearance(name, rgba, width, height);
+  }
 
   ocr(options?: { engine?: 'builtin'; languages?: string; dpi?: number; pages?: number[]; force?: boolean }) {
     return json(this.raw.ocr(str({ engine: 'builtin', ...options })));
@@ -154,16 +205,54 @@ export class PdfDocument {
   sign(p12: Uint8Array, password: string, options?: Record<string, unknown>): Uint8Array {
     return this.raw.signPkcs12(p12, password, str(options));
   }
+  /**
+   * Signs at any PAdES level: `{ level: 'B-T' | 'B-LT' | 'B-LTA', tsaUrl, … }` plus the
+   * options of `sign`. The engine signs, then `fetch` gets the time-stamps and OCSP / CRL data.
+   */
+  signOnline(p12: Uint8Array, password: string, options: SignOnlineOptions = {}): Promise<Uint8Array> {
+    return signing.signPkcs12Online(this.raw, p12, password, options);
+  }
+  /**
+   * External signing, step 1: this document with an empty signature. `cert` is the signer
+   * certificate (PEM or DER, optionally with its chain). Then `nex.externalSignatureData` and
+   * `nex.completeExternalSignature`.
+   */
+  prepareExternalSignature(cert: Uint8Array, options?: Record<string, unknown>): Uint8Array {
+    return this.raw.prepareExternalSignature(cert, str(options));
+  }
   merge(other: PdfDocument): number { return this.raw.appendDocument(other.raw); }
+  /** Compacts internal buffers; returns the approximate number of bytes reclaimed. */
+  trimMemory(): number { return this.raw.trimMemory(); }
+  /** Estimated memory used by this document, in bytes. */
+  memoryUsage(): number { return this.raw.memoryUsageBytes(); }
   close(): void { this.raw.free(); }
 }
 
-export interface NexPdfEngine {
+export interface NexPdfEngine extends OnlineSigning {
   PdfDocument: typeof PdfDocument;
-  /** `host` is `location.hostname`; keys are bound to web domains. Returns 2 (licensed) or 1 (trial). */
+  /** The raw WebAssembly document class: every document function of the C SDK. */
+  WasmDocument: typeof wasm.WasmDocument;
+  /** The whole WebAssembly module (every function of the C SDK, same JSON options). */
+  wasm: typeof wasm;
+  /**
+   * Keys are bound to web domains and checked against the page's own origin, which the engine
+   * reads itself: `host` is ignored in browsers (kept for compatibility). Returns 2 (licensed) or
+   * 1 (trial).
+   */
   activateLicense(keyOrXml: string, host?: string): number;
   licenseStatus(): { state: string; modules: string[]; [k: string]: unknown };
   verifySignatures(pdfBytes: Uint8Array): Array<Record<string, unknown>>;
+  /** External signing, step 2: the bytes the HSM / card / signing service signs (DER signed attributes). */
+  externalSignatureData(prepared: Uint8Array, cert: Uint8Array): Uint8Array;
+  /**
+   * External signing, step 3: the signed PDF. `algorithm`: 'rsa' (PKCS#1 v1.5 SHA-256, default) or
+   * 'ecdsa' (SHA-256, DER or raw r||s). B-B; see completeExternalSignatureOnline for the other levels.
+   */
+  completeExternalSignature(prepared: Uint8Array, cert: Uint8Array, signature: Uint8Array, options?: { algorithm?: 'rsa' | 'ecdsa' }): Uint8Array;
+  /** Step 3 at any level (`{ algorithm, level, tsaUrl }`): time-stamps and /DSS through `fetch`. */
+  completeExternalSignatureOnline(prepared: Uint8Array, cert: Uint8Array, signature: Uint8Array, options?: CompleteOnlineOptions): Promise<Uint8Array>;
+  /** What `PdfDocument.fromBytes` does with these bytes. */
+  detectKind(bytes: Uint8Array): 'ebook' | 'office' | 'pdf';
   version(): string;
   /** Whether the Liberation fonts are compiled in (false in the lighter module). */
   hasBundledFonts(): boolean;
@@ -200,10 +289,17 @@ let ready: Promise<NexPdfEngine> | null = null;
 /** Loads and instantiates the WebAssembly module once. `wasmUrl` overrides where `nexpdf_bg.wasm` is fetched from. */
 export function loadNexPdf(wasmUrl?: string | URL): Promise<NexPdfEngine> {
   return (ready ??= init(wasmUrl ? { module_or_path: wasmUrl } : undefined).then(() => ({
+    ...signing,
     PdfDocument,
+    WasmDocument: wasm.WasmDocument,
+    wasm,
     activateLicense: (key: string, host = globalThis.location?.hostname ?? 'localhost') => wasm.activateLicense(key, host),
     licenseStatus: () => JSON.parse(wasm.licenseStatus()),
     verifySignatures: (bytes: Uint8Array) => json(wasm.verifySignaturesJson(bytes)),
+    externalSignatureData: (prepared: Uint8Array, cert: Uint8Array) => wasm.externalSignatureData(prepared, cert),
+    completeExternalSignature: (prepared: Uint8Array, cert: Uint8Array, signature: Uint8Array, options: { algorithm?: 'rsa' | 'ecdsa' } = {}) =>
+      wasm.completeExternalSignature(prepared, cert, signature, options.algorithm === 'ecdsa' ? 1 : 0),
+    detectKind: (bytes: Uint8Array) => wasm.detectKind(bytes) as 'ebook' | 'office' | 'pdf',
     version: () => wasm.version(),
     hasBundledFonts: () => wasm.hasBundledFonts() === 1,
     registerStandardFont: (font: Uint8Array) => { wasm.registerStandardFont(font); },

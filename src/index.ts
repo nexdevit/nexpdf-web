@@ -33,7 +33,15 @@ export interface NexPdfViewerOptions {
    * NEXPDF_LICENSE on the server.
    */
   licenseKey?: string;
+  /**
+   * How long a command waits for the viewer to become ready, in ms, before it fails (the iframe never
+   * loaded: wrong `serverUrl`, a blocked frame, a server that is down). Default 30000; 0 = no limit.
+   */
+  readyTimeout?: number;
 }
+
+/** The options that can change while the viewer runs (the rest need a new viewer: `serverUrl`, `container`). */
+export type LiveViewerProps = Pick<NexPdfViewerOptions, 'initialMode' | 'theme' | 'language' | 'licenseKey'>;
 
 type Listener<K extends keyof NexPdfEvents> = (detail: NexPdfEvents[K]) => void;
 
@@ -58,6 +66,20 @@ export function buildConfig(options: Pick<NexPdfViewerOptions, 'config' | 'initi
   return c;
 }
 
+/**
+ * Applies what changed between `prev` and `next` to a running viewer: the theme, the language, the mode and the
+ * license key, which the framework wrappers (React, Vue, Angular, Svelte) call when a prop changes after mount.
+ * A prop that became undefined keeps its last value (the viewer has no "unset"). Resolves once all are applied.
+ */
+export async function applyLiveProps(viewer: NexPdfViewer, prev: LiveViewerProps, next: LiveViewerProps): Promise<void> {
+  const jobs: Promise<unknown>[] = [];
+  if (next.theme && next.theme !== prev.theme) jobs.push(viewer.setTheme(next.theme));
+  if (next.language && next.language !== prev.language) jobs.push(viewer.setLanguage(next.language));
+  if (next.initialMode && next.initialMode !== prev.initialMode) jobs.push(viewer.setMode(next.initialMode));
+  if (next.licenseKey && next.licenseKey !== prev.licenseKey) jobs.push(viewer.activateLicense(next.licenseKey));
+  await Promise.all(jobs);
+}
+
 export class NexPdfViewer {
   private container: HTMLElement;
   private iframe: HTMLIFrameElement;
@@ -69,6 +91,10 @@ export class NexPdfViewer {
   private nextId = 1;
   private readyPromise: Promise<ViewerState>;
   private resolveReady!: (s: ViewerState) => void;
+  private rejectReady!: (e: Error) => void;
+  private readonly readyTimeout: number;
+  private destroyed = false;
+  private fetching = new AbortController();
   private onMessage = (e: MessageEvent) => this.handleMessage(e);
 
   constructor(options: NexPdfViewerOptions) {
@@ -83,7 +109,12 @@ export class NexPdfViewer {
     this.serverUrl = (options.serverUrl ?? 'http://127.0.0.1:7878').replace(/\/$/, '');
     this.origin = new URL(this.serverUrl, location.href).origin;
     this.config = buildConfig(options);
-    this.readyPromise = new Promise((res) => (this.resolveReady = res));
+    this.readyTimeout = options.readyTimeout ?? 30_000;
+    this.readyPromise = new Promise((res, rej) => {
+      this.resolveReady = res;
+      this.rejectReady = rej;
+    });
+    this.readyPromise.catch(() => undefined); // destroy() rejects it; whoever awaits it hears, nobody else gets an unhandled rejection
 
     window.addEventListener('message', this.onMessage);
     this.iframe = document.createElement('iframe');
@@ -97,10 +128,13 @@ export class NexPdfViewer {
     this.container.appendChild(this.iframe);
 
     if (options.licenseKey) {
-      void this.call('activateLicense', { key: options.licenseKey }).catch(() => undefined);
+      void this.activateLicense(options.licenseKey).catch(() => undefined);
     }
     if (options.document) {
-      void this.loadDocument(options.document);
+      // A viewer destroyed before its document arrived (React StrictMode mounts, unmounts, mounts) is not an error.
+      void this.loadDocument(options.document).catch((e) => {
+        if (!this.destroyed) console.error(e);
+      });
     }
   }
 
@@ -132,7 +166,9 @@ export class NexPdfViewer {
 
   /** Sends a command and resolves with the viewer's answer. */
   private async call<T = unknown>(type: string, args: Record<string, unknown> = {}, transfer: Transferable[] = []): Promise<T> {
-    await this.readyPromise;
+    if (this.destroyed) throw new Error('NexPdfViewer destroyed');
+    await this.whenReady();
+    if (this.destroyed) throw new Error('NexPdfViewer destroyed');
     const requestId = this.nextId++;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(requestId, { resolve: resolve as (v: unknown) => void, reject });
@@ -140,7 +176,20 @@ export class NexPdfViewer {
     });
   }
 
-  /** Resolves once the viewer has loaded its first document. */
+  /** `ready()`, bounded by `readyTimeout`. */
+  private whenReady(): Promise<ViewerState> {
+    if (!(this.readyTimeout > 0)) return this.readyPromise;
+    let timer: ReturnType<typeof setTimeout>;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`NexPdfViewer: the viewer was not ready within ${this.readyTimeout / 1000} s (is ${this.serverUrl} reachable and allowed to be embedded?)`)), this.readyTimeout);
+    });
+    return Promise.race([this.readyPromise, limit]).finally(() => clearTimeout(timer));
+  }
+
+  /** Activates a license key on the server (see `licenseKey`). */
+  activateLicense(key: string) { return this.call('activateLicense', { key }); }
+
+  /** Resolves once the viewer has loaded its first document (rejects if the viewer is destroyed first). */
   ready(): Promise<ViewerState> {
     return this.readyPromise;
   }
@@ -192,7 +241,7 @@ export class NexPdfViewer {
     let bytes: ArrayBuffer;
     let name = filename;
     if (typeof source === 'string') {
-      const resp = await fetch(source);
+      const resp = await fetch(source, { signal: this.fetching.signal });
       if (!resp.ok) throw new Error(`NexPdfViewer: could not fetch ${source} (HTTP ${resp.status})`);
       bytes = await resp.arrayBuffer();
       name = decodeURIComponent(source.split(/[?#]/)[0].split('/').pop() || filename);
@@ -202,6 +251,7 @@ export class NexPdfViewer {
     } else {
       bytes = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) as ArrayBuffer;
     }
+    if (this.destroyed) throw new Error('NexPdfViewer destroyed');
     return this.call<ViewerState>('openDocument', { data: bytes, filename: name }, [bytes]);
   }
 
@@ -223,8 +273,13 @@ export class NexPdfViewer {
 
   /** Unmounts the viewer and cleans up DOM resources. */
   destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    const gone = new Error('NexPdfViewer destroyed');
+    this.rejectReady(gone); // commands waiting for the viewer to become ready
+    this.fetching.abort();
     window.removeEventListener('message', this.onMessage);
-    this.pending.forEach((p) => p.reject(new Error('NexPdfViewer destroyed')));
+    this.pending.forEach((p) => p.reject(gone));
     this.pending.clear();
     this.listeners.clear();
     this.iframe.remove();
